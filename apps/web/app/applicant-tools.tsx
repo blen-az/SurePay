@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, FileText, GraduationCap } from 'lucide-react';
+import { Check, ChevronRight, ClipboardList, GraduationCap } from 'lucide-react';
 import { feeLabels, formatDate, formatMoney, formatTime, requestQuote, statusLabels, type RequestRow, type Status } from '@nps/shared';
 
 const nextSteps: Record<Status, string> = {
@@ -33,42 +33,34 @@ export function ApplicantProgress({ row }: { row: RequestRow }) {
   </section>;
 }
 
-export function ApplicantDashboard({ rows, today, onOpen, onReceipts }: {
-  rows: RequestRow[]; today: string; onOpen: (id: string) => void; onReceipts: () => void;
+export function ApplicantPriorities({ rows, today, onOpen }: {
+  rows: RequestRow[]; today: string; onOpen: (id: string) => void;
 }) {
   const quotes = rows.filter(row => row.status === 'quoted').sort((a, b) =>
     Date.parse(a.quote_expires_at ?? '') - Date.parse(b.quote_expires_at ?? ''));
-  const active = rows.filter(row => row.status === 'submitted' || row.status === 'quoted' || row.status === 'accepted');
-  const upcoming = active.filter(row => row.deadline >= today).sort((a, b) => a.deadline.localeCompare(b.deadline));
-  const overdue = active.filter(row => row.deadline < today).sort((a, b) => b.deadline.localeCompare(a.deadline));
-  const deadlines = [...overdue, ...upcoming];
-  const receipts = rows.filter(row => row.receipt_path).length;
-  return <div className="applicant-dashboard">
-    <section className="panel applicant-widget">
-      <div className="applicant-panel-heading"><span className="section-icon"><ClipboardList size={20} /></span>
-        <div><h2>Quotes to review</h2><p>{quotes.length ? `${quotes.length} awaiting your decision` : 'You’re caught up on quotes.'}</p></div></div>
-      {!!quotes.length && <ul className="applicant-widget-list">{quotes.slice(0, 3).map(row => {
+  const deadlines = rows.filter(row => ['submitted', 'quoted', 'accepted'].includes(row.status))
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+  return <>
+    {!!quotes.length && <section className="app-feed-group">
+      <h2>Quotes to review</h2>
+      <ul className="app-feed">{quotes.slice(0, 3).map(row => {
         const quote = requestQuote(row);
         return <li key={row.id}><button onClick={() => onOpen(row.id)}>
           <span><strong>{row.provider}</strong>{quote && <small>Expires {formatTime(quote.expires)}</small>}</span>
-          <span className="widget-action">{quote ? formatMoney(quote.total, 'ETB') : 'Review quote'}<ChevronRight size={16} /></span>
+          <span className="app-feed-value">{quote ? formatMoney(quote.total, 'ETB') : 'Review quote'}<ChevronRight size={17} /></span>
         </button></li>;
-      })}</ul>}
-    </section>
-    <section className="panel applicant-widget">
-      <div className="applicant-panel-heading"><span className="section-icon deadline-icon"><CalendarDays size={20} /></span>
-        <div><h2>Payment deadlines</h2><p>{deadlines.length ? `${upcoming.length} upcoming · ${overdue.length} past due` : 'No deadlines on open requests.'}</p></div></div>
-      {!!deadlines.length && <ul className="applicant-widget-list">{deadlines.slice(0, 3).map(row => <li key={row.id}><button onClick={() => onOpen(row.id)}>
+      })}</ul>
+    </section>}
+    {!!deadlines.length && <section className="app-feed-group">
+      <h2>Payment deadlines</h2>
+      <ul className="app-feed">{deadlines.slice(0, 3).map(row => <li key={row.id}><button onClick={() => onOpen(row.id)}>
         <span><strong>{row.provider}</strong><small>{feeLabels[row.fee_type]}</small></span>
-        <span className={row.deadline < today ? 'widget-action overdue' : 'widget-action'}>{row.deadline === today ? 'Today' : formatDate(row.deadline)}<ChevronRight size={16} /></span>
-      </button></li>)}</ul>}
-    </section>
-    <section className="panel applicant-widget receipts-widget">
-      <div className="applicant-panel-heading"><span className="section-icon receipt-icon"><FileText size={20} /></span>
-        <div><h2>Demo receipts</h2><p>{receipts ? `${receipts} available to view` : 'Receipts appear here after a simulated payment.'}</p></div></div>
-      {receipts > 0 && <button className="text-button widget-link" onClick={onReceipts}>Find receipts<ArrowRight size={16} /></button>}
-    </section>
-  </div>;
+        <span className={row.deadline < today ? 'app-feed-value overdue' : 'app-feed-value'}>
+          {row.deadline < today ? 'Past due' : row.deadline === today ? 'Today' : formatDate(row.deadline)}<ChevronRight size={17} />
+        </span>
+      </button></li>)}</ul>
+    </section>}
+  </>;
 }
 
 export function RequestChecklist() {

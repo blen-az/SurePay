@@ -2,11 +2,11 @@
 
 import { createClient, type Session } from '@supabase/supabase-js';
 import {
-  ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CircleHelp, ClipboardList,
-  CalendarDays, CreditCard, FileText, GraduationCap, LogOut, Plus, RefreshCw, Search, ShieldCheck,
+  ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronRight, CircleHelp, ClipboardList,
+  FileText, GraduationCap, House, LogOut, Plus, RefreshCw, Search, ShieldCheck,
 } from 'lucide-react';
 import RequestChat from './request-chat';
-import { ApplicantDashboard, ApplicantProgress, RequestChecklist } from './applicant-tools';
+import { ApplicantPriorities, ApplicantProgress, RequestChecklist } from './applicant-tools';
 import { readDraft, saveDraft } from './request-draft';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
@@ -24,7 +24,6 @@ const words = {
   admin: 'Admin queue',
   subtitle: 'Manage your international education fee requests.',
   adminSubtitle: 'Review and manage international education fee requests.',
-  start: 'Start a new request',
   hero: 'Pay for your next step.',
   heroBody: 'Request help with international education fees, get a quote in birr, and follow your payment through to a receipt.',
   list: 'All requests',
@@ -80,7 +79,7 @@ function Auth({ adminPortal }: { adminPortal: boolean }) {
     } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
   }
-  return <main className="auth-shell">
+  return <main className={adminPortal ? "auth-shell" : "auth-shell applicant-auth"}>
     <section className="auth-intro"><Brand /><div className="auth-pitch">{adminPortal ? <ShieldCheck size={36} /> : <GraduationCap size={36} />}<h1>{adminPortal ? 'SurePay administration' : words.hero}</h1><p>{adminPortal ? words.adminSubtitle : words.heroBody}</p></div><span className="demo-pill"><i />{copy.demo}</span><div className="orbit" aria-hidden="true" /></section>
     <section className="auth-main"><form className="auth-form" onSubmit={submit}>
       <div className="section-icon"><ShieldCheck size={22} /></div>
@@ -112,18 +111,12 @@ export default function Portal({ adminPortal }: { adminPortal: boolean }) {
 function Workspace({ session, adminPortal }: { session: Session; adminPortal: boolean }) {
   const [admin, setAdmin] = useState<boolean>();
   const [roleError, setRoleError] = useState('');
-  const [nav, setNav] = useState<'list' | 'new' | string>('list');
-  const [notice, setNotice] = useState('');
+  const [requestId, setRequestId] = useState<string | null>(null);
   const loadRole = useCallback(async () => {
     setRoleError('');
     try { setAdmin(await api!.isAdmin()); } catch (failure) { setRoleError(errorMessage(failure)); }
   }, []);
   useEffect(() => { void loadRole(); }, [loadRole]);
-  function navigate(next: string, feedback = '') {
-    setNotice(feedback);
-    setNav(next);
-    window.scrollTo(0, 0);
-  }
   async function signOut() {
     const result = await client!.auth.signOut();
     if (result.error) setRoleError(result.error.message);
@@ -134,86 +127,206 @@ function Workspace({ session, adminPortal }: { session: Session; adminPortal: bo
       <button className="secondary" onClick={signOut}>{copy.signOut}</button>
     </main>;
   }
+  if (!adminPortal) {
+    if (admin === false) return <ApplicantWorkspace applicantId={session.user.id} signOut={signOut} signOutError={roleError} />;
+    return <main className="center">
+      {roleError ? <div><Message error>{roleError}</Message><button className="secondary" onClick={loadRole}>{copy.retry}</button></div>
+        : <p role="status">{copy.loading}</p>}
+    </main>;
+  }
+  const openRequest = (id: string | null) => {
+    setRequestId(id);
+    window.scrollTo(0, 0);
+  };
   return <div className="workspace">
     <aside className="sidebar">
       <Brand />
       <div className="sidebar-nav">
         <div className="nav-caption">Workspace</div>
-        <button className={nav !== 'new' ? 'nav active' : 'nav'} onClick={() => navigate('list')}><ClipboardList size={18} />{admin ? words.admin : copy.requests}</button>
-        {admin === false && <button className={nav === 'new' ? 'nav active' : 'nav'} onClick={() => navigate('new')}><Plus size={18} />{copy.newRequest}</button>}
+        <button className="nav active" onClick={() => openRequest(null)}><ClipboardList size={18} />{words.admin}</button>
       </div>
       <div className="sidebar-bottom"><div className="sidebar-note"><CircleHelp size={18} /><div><b>{copy.demo}</b><p>{copy.demoNotice}</p></div></div><button className="nav" onClick={signOut}><LogOut size={17} />{copy.signOut}</button></div>
     </aside>
     <div className="workspace-main">
-      <header className="topbar"><span>{admin ? 'Administration' : 'Applicant portal'}</span><div className="top-actions"><span className="demo-pill"><i />{copy.demo}</span><span className="avatar" title={session.user.email}>{session.user.email?.slice(0, 2).toUpperCase() ?? 'NP'}</span></div></header>
+      <header className="topbar"><span>Administration</span><div className="top-actions"><span className="demo-pill"><i />{copy.demo}</span><span className="avatar" title={session.user.email}>{session.user.email?.slice(0, 2).toUpperCase() ?? 'NP'}</span></div></header>
       <main className="content">
         {roleError && <><Message error>{roleError}</Message><button className="secondary" onClick={loadRole}>{copy.retry}</button></>}
         {admin === undefined && !roleError && <p role="status">{copy.loading}</p>}
-        {notice && <Message>{notice}</Message>}
-        {admin !== undefined && (nav === 'new' && !admin ? <NewRequest applicantId={session.user.id} onBack={() => navigate('list')} onCreated={id => navigate(id, copy.submitted)} />
-          : nav === 'list' ? <RequestList admin={admin} applicantId={session.user.id} onOpen={navigate} />
-            : <RequestDetails key={nav} id={nav} viewerId={session.user.id} admin={admin} onBack={() => navigate('list')} />)}
+        {admin && (requestId
+          ? <RequestDetails key={requestId} id={requestId} viewerId={session.user.id} admin onBack={() => openRequest(null)} />
+          : <AdminQueue onOpen={openRequest} />)}
       </main>
     </div>
   </div>;
 }
 
-function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicantId: string; onOpen: (id: string) => void }) {
+type ApplicantTab = 'home' | 'requests' | 'new' | 'receipts';
+
+const applicantTabs = [
+  { id: 'home', label: 'Home', icon: House },
+  { id: 'requests', label: 'Requests', icon: ClipboardList },
+  { id: 'new', label: 'New', icon: Plus },
+  { id: 'receipts', label: 'Receipts', icon: FileText },
+] as const;
+
+function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
+  applicantId: string; signOut: () => void; signOutError: string;
+}) {
+  const [tab, setTab] = useState<ApplicantTab>('home');
+  const [requestId, setRequestId] = useState<string | null>(null);
+  const [rows, setRows] = useState<RequestRow[]>([]);
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try { setRows(await api!.list(applicantId)); }
+    catch (failure) { setError(errorMessage(failure)); }
+    finally { setLoading(false); }
+  }, [applicantId]);
+  useEffect(() => { void load(); }, [load]);
+  const savedDraft = !requestId && tab === 'home' && Boolean(readDraft(applicantId));
+  function openTab(next: ApplicantTab) {
+    const shouldRefresh = requestId || next !== tab;
+    setTab(next);
+    setRequestId(null);
+    setNotice('');
+    window.scrollTo(0, 0);
+    if (next !== 'new' && shouldRefresh) void load();
+  }
+  function openRequest(id: string, feedback = '') {
+    setRequestId(id);
+    setNotice(feedback);
+    window.scrollTo(0, 0);
+  }
+  function submitted(id: string) {
+    setTab('requests');
+    openRequest(id, copy.submitted);
+  }
+  const backLabel = tab === 'home' ? 'Back to Home' : tab === 'receipts' ? 'Back to Receipts' : words.back;
+  return <div className="app-shell">
+    <header className="app-header">
+      <Brand />
+      <button className="icon-button" title={copy.signOut} aria-label={copy.signOut} onClick={signOut}><LogOut size={19} /></button>
+    </header>
+    <main className="app-content">
+      {signOutError && <Message error>{signOutError}</Message>}
+      {notice && <Message>{notice}</Message>}
+      {requestId ? <RequestDetails key={requestId} id={requestId} viewerId={applicantId} admin={false} backLabel={backLabel} onBack={() => openTab(tab)} />
+        : tab === 'new' ? <NewRequest applicantId={applicantId} onBack={() => openTab('requests')} onCreated={submitted} />
+        : <>
+          {tab === 'home' && <section className="app-welcome">
+            <div className="app-welcome-content">
+              <span className="app-welcome-icon"><GraduationCap size={24} /></span>
+              <h1>Education fees</h1>
+              <p>Get a quote in birr and follow your fee request through to a demo receipt.</p>
+              <button className="primary" onClick={() => openTab('new')}><Plus size={18} />{savedDraft ? 'Continue draft' : copy.newRequest}</button>
+            </div>
+            <div className="orbit" aria-hidden="true" />
+          </section>}
+          {error && <Message error>{error} <button className="text-button" onClick={load}>{copy.retry}</button></Message>}
+          {tab === 'home' ? <>
+            {loading && <p className="app-loading" role="status">{copy.loading}</p>}
+            {!loading && !error && <ApplicantPriorities rows={rows} today={today()} onOpen={openRequest} />}
+            {!loading && !error && rows.length > 0 && <button className="app-see-all secondary" onClick={() => openTab('requests')}>View all requests<ArrowRight size={16} /></button>}
+            <p className="app-disclaimer">{copy.demoNotice}</p>
+          </> : <ApplicantRequests key={tab} receiptsOnly={tab === 'receipts'} rows={rows} loading={loading} failed={Boolean(error)} onRefresh={load} onOpen={openRequest} />}
+        </>}
+    </main>
+    <nav className="app-tabs" aria-label="Applicant navigation">
+      {applicantTabs.map(({ id, label, icon: Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => openTab(id)}>
+        <span><Icon size={21} /></span>{label}
+      </button>)}
+    </nav>
+  </div>;
+}
+
+function ApplicantRequests({ receiptsOnly, rows, loading, failed, onRefresh, onOpen }: {
+  receiptsOnly: boolean; rows: RequestRow[]; loading: boolean; failed: boolean;
+  onRefresh: () => void; onOpen: (id: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const date = today();
+  const soon = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10);
+  const query = search.trim().toLocaleLowerCase();
+  const visible = rows.filter(row => (!receiptsOnly || !!row.receipt_path)
+    && (!status || row.status === status)
+    && (!deadline || (deadline === 'past' ? row.deadline < date : row.deadline >= date && row.deadline <= soon))
+    && (!query || `${row.provider} ${feeLabels[row.fee_type]}`.toLocaleLowerCase().includes(query)));
+  return <>
+    <div className="app-screen-heading"><div><h1>{receiptsOnly ? 'Receipts' : 'Your requests'}</h1>
+      <p>{receiptsOnly ? 'Demo receipts from completed payments.' : 'Track fees, review quotes, and message SurePay.'}</p></div>
+      <button className="icon-button" disabled={loading} onClick={onRefresh} aria-label="Refresh"><RefreshCw size={17} /></button>
+    </div>
+    <div className="app-list-filters">
+      <label className="request-search">Search {receiptsOnly ? 'receipts' : 'requests'}<span><Search aria-hidden="true" size={17} />
+        <input type="search" value={search} placeholder="Provider or fee type" onChange={event => setSearch(event.target.value)} /></span></label>
+      {!receiptsOnly && <div className="app-filter-pair">
+        <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
+          <option value="">{words.allStatuses}</option>{statuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}
+        </select></label>
+        <label>{copy.deadline}<select value={deadline} onChange={event => setDeadline(event.target.value)}>
+          <option value="">{words.anyDeadline}</option><option value="soon">{words.dueSoon}</option><option value="past">{words.pastDue}</option>
+        </select></label>
+      </div>}
+    </div>
+    {loading && <p className="app-loading" role="status">{copy.loading}</p>}
+    {!loading && !failed && !visible.length && <div className="app-empty"><FileText size={24} /><p>
+      {search || status || deadline ? words.noMatch : receiptsOnly ? 'Your demo receipts will appear here when a simulated payment is recorded.' : copy.empty}
+    </p></div>}
+    <ul className="app-request-list">{visible.map(row => <li key={row.id}><button onClick={() => onOpen(row.id)}>
+      <span className="section-icon"><FileText size={20} /></span>
+      <span className="app-request-body"><strong>{row.provider}</strong><small>{feeLabels[row.fee_type]}</small>
+        <span className="app-request-meta"><span>{formatMoney(row.amount, row.currency)}</span>{!receiptsOnly && <span>Due {formatDate(row.deadline)}</span>}</span>
+      </span>
+      <span className="app-request-end">{receiptsOnly ? <span className="status paid">PDF</span> : <StatusBadge status={row.status} />}<ChevronRight size={17} /></span>
+    </button></li>)}</ul>
+  </>;
+}
+
+function AdminQueue({ onOpen }: { onOpen: (id: string) => void }) {
   const [rows, setRows] = useState<RequestRow[]>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [deadline, setDeadline] = useState('');
   const [search, setSearch] = useState('');
-  const [receiptsOnly, setReceiptsOnly] = useState(false);
-  const [savedDraft] = useState(() => !admin && Boolean(readDraft(applicantId)));
-  const results = useRef<HTMLElement>(null);
-  function showReceipts() {
-    setReceiptsOnly(true);
-    setSearch('');
-    setStatus('');
-    setDeadline('');
-    results.current?.scrollIntoView({ block: 'start' });
-    results.current?.focus({ preventScroll: true });
-  }
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    try { setRows(await api!.list(admin ? undefined : applicantId)); }
+    try { setRows(await api!.list()); }
     catch (failure) { setError(errorMessage(failure)); }
     finally { setLoading(false); }
-  }, [admin, applicantId]);
+  }, []);
   useEffect(() => { void load(); }, [load]);
   const date = today();
   const soon = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10);
   const searchTerm = search.trim().toLocaleLowerCase();
   const isDueSoon = (row: RequestRow) => row.status !== 'paid' && row.status !== 'declined' && row.deadline >= date && row.deadline <= soon;
-  const filtered = rows?.filter(row => (!receiptsOnly || !!row.receipt_path) && (!status || row.status === status)
+  const filtered = rows?.filter(row => (!status || row.status === status)
     && (!searchTerm || `${row.provider} ${feeLabels[row.fee_type]}`.toLocaleLowerCase().includes(searchTerm))
     && (!deadline || (deadline === 'past' ? row.deadline < date : row.deadline >= date && row.deadline <= soon)));
   return <>
-    <div className="page-heading"><div><h1>{admin ? words.admin : 'Your requests'}</h1><p>{admin ? words.adminSubtitle : words.subtitle}</p></div>
-      {!admin && <button className="primary" onClick={() => onOpen('new')}><Plus size={17} />{savedDraft ? 'Continue draft' : copy.newRequest}</button>}
-    </div>
-    {!admin && !rows?.length && <section className="hero"><div className="hero-content"><span className="hero-icon"><GraduationCap size={24} /></span><h2>{words.hero}</h2><p>{words.heroBody}</p><button className="hero-link" onClick={() => onOpen('new')}>{savedDraft ? 'Continue your draft' : words.start}<ArrowUpRight size={17} /></button></div><div className="hero-art" aria-hidden="true"><div className="orbit" /><div className="art-card"><CreditCard size={82} strokeWidth={1.1} /></div><ArrowDownRight className="art-arrow" size={26} /></div></section>}
+    <div className="page-heading"><div><h1>{words.admin}</h1><p>{words.adminSubtitle}</p></div></div>
     {rows && <div className="request-summary" aria-label="Request overview">
       <div><span className="section-icon"><ClipboardList size={19} /></span><span>Open requests<strong>{rows.filter(row => ['submitted', 'quoted', 'accepted'].includes(row.status)).length}</strong></span></div>
       <div><span className="section-icon"><CalendarDays size={19} /></span><span>Due in 7 days<strong>{rows.filter(isDueSoon).length}</strong></span></div>
       <div><span className="section-icon"><FileText size={19} /></span><span>Receipts available<strong>{rows.filter(row => row.receipt_path).length}</strong></span></div>
     </div>}
-    {!admin && !!rows?.length && <ApplicantDashboard rows={rows} today={date} onOpen={onOpen} onReceipts={showReceipts} />}
-    <section className="panel list-panel" ref={results} tabIndex={-1}>
-      <div className="panel-head"><div><h2>{receiptsOnly ? 'Requests with receipts' : words.list}</h2><p>{filtered ? `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'}` : copy.loading}</p></div>
+    <section className="panel list-panel">
+      <div className="panel-head"><div><h2>{words.list}</h2><p>{filtered ? `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'}` : copy.loading}</p></div>
         <button className="secondary compact" disabled={loading} onClick={load}><RefreshCw size={15} />{copy.refresh}</button></div>
       <div className="filters">
         <label className="request-search">Search requests<span><Search size={17} aria-hidden="true" /><input type="search" placeholder="Provider or fee type" value={search} onChange={event => setSearch(event.target.value)} /></span></label>
         <label><span id="queue-status-label">Status</span><select aria-labelledby="queue-status-label" value={status} onChange={event => setStatus(event.target.value)}><option value="">{words.allStatuses}</option>{statuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></label>
         <label><span id="queue-deadline-label">{copy.deadline}</span><select aria-labelledby="queue-deadline-label" value={deadline} onChange={event => setDeadline(event.target.value)}><option value="">{words.anyDeadline}</option><option value="soon">{words.dueSoon}</option><option value="past">{words.pastDue}</option></select></label>
       </div>
-      {receiptsOnly && <button className="text-button receipt-filter" onClick={() => setReceiptsOnly(false)}>Show all requests</button>}
       {error && <Message error>{error}</Message>}
       {loading && <p className="empty" role="status">{copy.loading}</p>}
-      {!loading && !error && filtered?.length === 0 && <div className="empty"><FileText size={26} /><p>{rows?.length ? words.noMatch : copy.empty}</p>{!admin && !rows?.length && <button className="text-button" onClick={() => onOpen('new')}>{savedDraft ? 'Continue your draft' : words.start}</button>}</div>}
+      {!loading && !error && filtered?.length === 0 && <div className="empty"><FileText size={26} /><p>{rows?.length ? words.noMatch : copy.empty}</p></div>}
       {!loading && !error && !!filtered?.length && <div className="table-scroll"><table>
         <thead><tr><th>Provider</th><th>Original fee</th><th>Deadline</th><th>Status</th><th aria-label="Open request" /></tr></thead>
         <tbody>{filtered.map(row => <tr key={row.id}><td><button className="row-link" onClick={() => onOpen(row.id)}>{row.provider}</button><small>{feeLabels[row.fee_type]}</small></td><td>{formatMoney(row.amount, row.currency)}</td><td>{formatDate(row.deadline)}</td><td><StatusBadge status={row.status} /></td><td><button className="icon-button" aria-label={`Open ${row.provider}`} onClick={() => onOpen(row.id)}><ArrowRight size={17} /></button></td></tr>)}</tbody>
@@ -283,7 +396,9 @@ function NewRequest({ applicantId, onBack, onCreated }: { applicantId: string; o
     </form><RequestChecklist /></div></>;
 }
 
-function RequestDetails({ id, viewerId, admin, onBack }: { id: string; viewerId: string; admin: boolean; onBack: () => void }) {
+function RequestDetails({ id, viewerId, admin, onBack, backLabel = words.back }: {
+  id: string; viewerId: string; admin: boolean; onBack: () => void; backLabel?: string;
+}) {
   const [detail, setDetail] = useState<Awaited<ReturnType<NonNullable<typeof api>['detail']>>>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -318,7 +433,7 @@ function RequestDetails({ id, viewerId, admin, onBack }: { id: string; viewerId:
     return status === 'expired' ? copy.expired : accept ? copy.accepted : copy.declined;
   });
   return <>
-    <button className="back text-button" onClick={onBack}><ArrowLeft size={16} />{words.back}</button>
+    <button className="back text-button" onClick={onBack}><ArrowLeft size={16} />{backLabel}</button>
     {error && <Message error>{error}</Message>}
     {notice && <Message>{notice}</Message>}
     {loading && !row && <p role="status">{copy.loading}</p>}
