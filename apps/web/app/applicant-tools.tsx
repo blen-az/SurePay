@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ClipboardList, GraduationCap } from 'lucide-react';
+import { Check, ChevronRight, ClipboardList } from 'lucide-react';
 import { feeLabels, formatDate, formatMoney, formatTime, requestQuote, statusLabels, type RequestRow, type Status } from '@nps/shared';
 
 const nextSteps: Record<Status, string> = {
@@ -61,15 +61,4 @@ export function ApplicantPriorities({ rows, today, onOpen }: {
       </button></li>)}</ul>
     </section>}
   </>;
-}
-
-export function RequestChecklist() {
-  return <aside className="panel applicant-widget checklist">
-    <div className="applicant-panel-heading"><span className="section-icon"><GraduationCap size={20} /></span><h2>Before you submit</h2></div>
-    <ul>
-      <li><strong>Provider</strong><p>Use the institution, exam service, or evaluator named on the fee notice.</p></li>
-      <li><strong>Fee and deadline</strong><p>Enter the original amount in USD or EUR and the date shown by the provider.</p></li>
-      <li><strong>Payment page</strong><p>If you have a link, use the provider’s official HTTPS page.</p></li>
-    </ul>
-  </aside>;
 }

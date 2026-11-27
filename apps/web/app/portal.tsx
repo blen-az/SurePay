@@ -3,16 +3,17 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronRight, CircleHelp, ClipboardList,
-  FileText, GraduationCap, House, LogOut, Plus, RefreshCw, Search, ShieldCheck,
+  FileText, GraduationCap, House, LogOut, MessageCircle, Plus, RefreshCw, Search, ShieldCheck,
 } from 'lucide-react';
 import RequestChat from './request-chat';
-import { ApplicantPriorities, ApplicantProgress, RequestChecklist } from './applicant-tools';
-import { readDraft, saveDraft } from './request-draft';
+import { ApplicantPriorities, ApplicantProgress } from './applicant-tools';
+import NewRequest from './new-request';
+import { readDraft } from './request-draft';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  copy, currencies, emptyDraft, errorMessage, feeLabels, feeTypes, formatDate, formatMoney,
+  copy, errorMessage, feeLabels, formatDate, formatMoney,
   formatTime, hostedSupabase, requestApi, requestQuote, statusLabels, statuses, today,
-  type RequestDraft, type RequestRow, type Status,
+  type RequestRow, type Status,
 } from '@nps/shared';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -165,7 +166,6 @@ type ApplicantTab = 'home' | 'requests' | 'new' | 'receipts';
 const applicantTabs = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'requests', label: 'Requests', icon: ClipboardList },
-  { id: 'new', label: 'New', icon: Plus },
   { id: 'receipts', label: 'Receipts', icon: FileText },
 ] as const;
 
@@ -173,6 +173,10 @@ function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
   applicantId: string; signOut: () => void; signOutError: string;
 }) {
   const [tab, setTab] = useState<ApplicantTab>('home');
+  const [formOrigin, setFormOrigin] = useState<'home' | 'requests'>('home');
+  const [requestFilters, setRequestFilters] = useState(emptyFilters);
+  const [receiptFilters, setReceiptFilters] = useState(emptyFilters);
+  const content = useRef<HTMLElement>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const [rows, setRows] = useState<RequestRow[]>([]);
   const [notice, setNotice] = useState('');
@@ -186,6 +190,9 @@ function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
     finally { setLoading(false); }
   }, [applicantId]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (tab !== 'new') content.current?.focus({ preventScroll: true });
+  }, [tab, requestId]);
   const savedDraft = !requestId && tab === 'home' && Boolean(readDraft(applicantId));
   function openTab(next: ApplicantTab) {
     const shouldRefresh = requestId || next !== tab;
@@ -200,6 +207,10 @@ function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
     setNotice(feedback);
     window.scrollTo(0, 0);
   }
+  function startRequest(origin: 'home' | 'requests') {
+    setFormOrigin(origin);
+    openTab('new');
+  }
   function submitted(id: string) {
     setTab('requests');
     openRequest(id, copy.submitted);
@@ -210,18 +221,19 @@ function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
       <Brand />
       <button className="icon-button" title={copy.signOut} aria-label={copy.signOut} onClick={signOut}><LogOut size={19} /></button>
     </header>
-    <main className="app-content">
+    <main className="app-content" tabIndex={-1} ref={content}>
       {signOutError && <Message error>{signOutError}</Message>}
       {notice && <Message>{notice}</Message>}
       {requestId ? <RequestDetails key={requestId} id={requestId} viewerId={applicantId} admin={false} backLabel={backLabel} onBack={() => openTab(tab)} />
-        : tab === 'new' ? <NewRequest applicantId={applicantId} onBack={() => openTab('requests')} onCreated={submitted} />
+        : tab === 'new' ? <NewRequest applicantId={applicantId} onBack={() => openTab(formOrigin)}
+          backLabel={formOrigin === 'home' ? 'Back to Home' : words.back} onCreated={submitted} submitRequest={api!.submit} />
         : <>
           {tab === 'home' && <section className="app-welcome">
             <div className="app-welcome-content">
               <span className="app-welcome-icon"><GraduationCap size={24} /></span>
               <h1>Education fees</h1>
               <p>Get a quote in birr and follow your fee request through to a demo receipt.</p>
-              <button className="primary" onClick={() => openTab('new')}><Plus size={18} />{savedDraft ? 'Continue draft' : copy.newRequest}</button>
+              <button className="primary" onClick={() => startRequest('home')}><Plus size={18} />{savedDraft ? 'Continue draft' : copy.newRequest}</button>
             </div>
             <div className="orbit" aria-hidden="true" />
           </section>}
@@ -231,24 +243,28 @@ function ApplicantWorkspace({ applicantId, signOut, signOutError }: {
             {!loading && !error && <ApplicantPriorities rows={rows} today={today()} onOpen={openRequest} />}
             {!loading && !error && rows.length > 0 && <button className="app-see-all secondary" onClick={() => openTab('requests')}>View all requests<ArrowRight size={16} /></button>}
             <p className="app-disclaimer">{copy.demoNotice}</p>
-          </> : <ApplicantRequests key={tab} receiptsOnly={tab === 'receipts'} rows={rows} loading={loading} failed={Boolean(error)} onRefresh={load} onOpen={openRequest} />}
+          </> : <ApplicantRequests receiptsOnly={tab === 'receipts'} rows={rows} loading={loading} failed={Boolean(error)}
+              filters={tab === 'receipts' ? receiptFilters : requestFilters} onFilter={tab === 'receipts' ? setReceiptFilters : setRequestFilters}
+              onRefresh={load} onOpen={openRequest} onNew={() => startRequest('requests')} />}
         </>}
     </main>
     <nav className="app-tabs" aria-label="Applicant navigation">
-      {applicantTabs.map(({ id, label, icon: Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => openTab(id)}>
+      {applicantTabs.map(({ id, label, icon: Icon }) => <button key={id} aria-current={(tab === 'new' ? formOrigin : tab) === id ? 'page' : undefined} onClick={() => openTab(id)}>
         <span><Icon size={21} /></span>{label}
       </button>)}
     </nav>
   </div>;
 }
 
-function ApplicantRequests({ receiptsOnly, rows, loading, failed, onRefresh, onOpen }: {
+const emptyFilters = { search: '', status: '', deadline: '' };
+type ApplicantFilters = typeof emptyFilters;
+
+function ApplicantRequests({ receiptsOnly, rows, loading, failed, filters, onFilter, onRefresh, onOpen, onNew }: {
   receiptsOnly: boolean; rows: RequestRow[]; loading: boolean; failed: boolean;
-  onRefresh: () => void; onOpen: (id: string) => void;
+  filters: ApplicantFilters; onFilter: (filters: ApplicantFilters) => void;
+  onRefresh: () => void; onOpen: (id: string) => void; onNew: () => void;
 }) {
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
-  const [deadline, setDeadline] = useState('');
+  const { search, status, deadline } = filters;
   const date = today();
   const soon = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10);
   const query = search.trim().toLocaleLowerCase();
@@ -261,14 +277,15 @@ function ApplicantRequests({ receiptsOnly, rows, loading, failed, onRefresh, onO
       <p>{receiptsOnly ? 'Demo receipts from completed payments.' : 'Track fees, review quotes, and message SurePay.'}</p></div>
       <button className="icon-button" disabled={loading} onClick={onRefresh} aria-label="Refresh"><RefreshCw size={17} /></button>
     </div>
+    {!receiptsOnly && <button className="primary app-start-request" onClick={onNew}><Plus size={18} />{copy.newRequest}</button>}
     <div className="app-list-filters">
       <label className="request-search">Search {receiptsOnly ? 'receipts' : 'requests'}<span><Search aria-hidden="true" size={17} />
-        <input type="search" value={search} placeholder="Provider or fee type" onChange={event => setSearch(event.target.value)} /></span></label>
+        <input type="search" value={search} placeholder="Provider or fee type" onChange={event => onFilter({ ...filters, search: event.target.value })} /></span></label>
       {!receiptsOnly && <div className="app-filter-pair">
-        <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
+        <label>Status<select value={status} onChange={event => onFilter({ ...filters, status: event.target.value })}>
           <option value="">{words.allStatuses}</option>{statuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}
         </select></label>
-        <label>{copy.deadline}<select value={deadline} onChange={event => setDeadline(event.target.value)}>
+        <label>{copy.deadline}<select value={deadline} onChange={event => onFilter({ ...filters, deadline: event.target.value })}>
           <option value="">{words.anyDeadline}</option><option value="soon">{words.dueSoon}</option><option value="past">{words.pastDue}</option>
         </select></label>
       </div>}
@@ -335,67 +352,6 @@ function AdminQueue({ onOpen }: { onOpen: (id: string) => void }) {
   </>;
 }
 
-function NewRequest({ applicantId, onBack, onCreated }: { applicantId: string; onBack: () => void; onCreated: (id: string) => void }) {
-  const [saved] = useState(() => readDraft(applicantId));
-  const [draft, setDraft] = useState(saved?.draft ?? emptyDraft);
-  const [isSaved, setIsSaved] = useState(Boolean(saved));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const submissionKey = useRef(saved?.submissionKey ?? '');
-  const inFlight = useRef(false);
-  function field<K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) {
-    submissionKey.current = '';
-    const next = { ...draft, [key]: value };
-    setDraft(next);
-    setIsSaved(saveDraft(applicantId, { draft: next, submissionKey: '' }));
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      // UUID generation also works when testing the web app on a local network.
-      if (!submissionKey.current) {
-        const bytes = crypto.getRandomValues(new Uint8Array(16));
-        bytes[6] = (bytes[6] & 15) | 64;
-        bytes[8] = (bytes[8] & 63) | 128;
-        const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-        submissionKey.current = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-      }
-      saveDraft(applicantId, { draft, submissionKey: submissionKey.current });
-      const id = await api!.submit(draft, submissionKey.current);
-      saveDraft(applicantId, null);
-      onCreated(id);
-    } catch (failure) { setError(errorMessage(failure)); }
-    finally { inFlight.current = false; setBusy(false); }
-  }
-  return <><button className="back text-button" onClick={onBack}><ArrowLeft size={16} />{words.back}</button><div className="page-heading"><div><h1>{copy.newRequest}</h1><p>Tell us which education fee you need help paying.</p></div></div>
-    <div className="detail-grid applicant-form-layout"><form className="panel form-panel" onSubmit={submit}>
-      <div className="section-heading"><h2>Fee details</h2>{isSaved && <small>Draft saved on this device</small>}</div>
-      {error && <Message error>{error}</Message>}
-      <fieldset disabled={busy}>
-        <label>{copy.provider}<input required maxLength={160} value={draft.provider} onChange={event => field('provider', event.target.value)} placeholder="e.g. Northstar Graduate Institute" /></label>
-        <label>{copy.feeType}<select value={draft.fee_type} onChange={event => field('fee_type', event.target.value as RequestDraft['fee_type'])}>{feeTypes.map(value => <option key={value} value={value}>{feeLabels[value]}</option>)}</select></label>
-        <div className="form-grid"><label>{copy.amount}<input required inputMode="decimal" value={draft.amount} onChange={event => field('amount', event.target.value)} placeholder="0.00" /></label>
-          <label>{copy.currency}<select value={draft.currency} onChange={event => field('currency', event.target.value as RequestDraft['currency'])}>{currencies.map(value => <option key={value}>{value}</option>)}</select></label></div>
-        <label>{copy.deadline}<input required type="date" min={today()} value={draft.deadline} onChange={event => field('deadline', event.target.value)} /></label>
-        <label>{copy.paymentUrl}<input type="url" value={draft.payment_url} onChange={event => field('payment_url', event.target.value)} placeholder="https://" /></label>
-        <div className="button-row">
-          <button className="primary">{busy ? copy.loading : copy.submit}<ArrowRight size={17} /></button>
-          {isSaved && <button type="button" className="text-button" onClick={() => {
-            if (!saveDraft(applicantId, null)) { setError('The draft could not be cleared from this device.'); return; }
-            submissionKey.current = '';
-            setDraft(emptyDraft);
-            setIsSaved(false);
-            setError('');
-          }}>Clear draft</button>}
-        </div>
-      </fieldset>
-    </form><RequestChecklist /></div></>;
-}
-
 function RequestDetails({ id, viewerId, admin, onBack, backLabel = words.back }: {
   id: string; viewerId: string; admin: boolean; onBack: () => void; backLabel?: string;
 }) {
@@ -440,7 +396,14 @@ function RequestDetails({ id, viewerId, admin, onBack, backLabel = words.back }:
     {!row && error && <button className="secondary" onClick={() => { setError(''); void load(); }}>{copy.retry}</button>}
     {row && <>
       <div className="page-heading"><div><h1>{row.provider}</h1><p>{feeLabels[row.fee_type]}</p></div><button className="secondary" disabled={loading || busy} onClick={() => { setError(''); void load(); }}><RefreshCw size={15} />{copy.refresh}</button></div>
-      {!admin && <ApplicantProgress row={row} />}
+      {!admin && <>
+        <div className="app-detail-actions">
+          {row.status === 'quoted' && quote && <a className="primary" href="#request-quote">Review quote<ArrowRight size={16} /></a>}
+          {row.receipt_path && <a className="primary" href="#request-receipt">Go to receipt<FileText size={16} /></a>}
+          <a className="secondary" href="#conversation-heading"><MessageCircle size={17} />Message SurePay</a>
+        </div>
+        <ApplicantProgress row={row} />
+      </>}
       <div className="detail-grid">
         <div className="detail-stack">
           <section className="panel form-panel"><div className="section-heading"><h2>{words.details}</h2><StatusBadge status={row.status} /></div><dl>
@@ -451,7 +414,7 @@ function RequestDetails({ id, viewerId, admin, onBack, backLabel = words.back }:
           </dl>
             {row.payment_url && /^https:\/\//i.test(row.payment_url) && <a className="text-button" href={row.payment_url} target="_blank" rel="noreferrer">{words.officialUrl}<ArrowUpRight size={15} /></a>}
           </section>
-          {quote && <section className="panel form-panel"><div className="section-heading"><h2>{copy.quote}</h2><span className="demo-pill"><i />Demo quote</span></div><dl>
+          {quote && <section className="panel form-panel"><div className="section-heading"><h2 id="request-quote" tabIndex={-1}>{copy.quote}</h2><span className="demo-pill"><i />Demo quote</span></div><dl>
             <div><dt>{copy.converted}</dt><dd>{formatMoney(quote.fee, 'ETB')}</dd></div><div><dt>{copy.service}</dt><dd>{formatMoney(quote.service, 'ETB')}</dd></div><div className="total-line"><dt>{copy.total}</dt><dd>{formatMoney(quote.total, 'ETB')}</dd></div><div><dt>{copy.expiry}</dt><dd>{formatTime(quote.expires)}</dd></div>
           </dl>{!admin && row.status === 'quoted' && <div className="button-row"><button className="primary" disabled={busy || loading} onClick={() => decide(true)}>{copy.accept}</button><button className="secondary" disabled={busy || loading} onClick={() => decide(false)}>{copy.decline}</button></div>}</section>}
           {admin && row.status === 'submitted' && <form className="panel form-panel" onSubmit={sendQuote}><h2>{copy.quote}</h2><fieldset disabled={busy || loading}><div className="form-grid"><label>{copy.converted} (ETB)<input name="fee" inputMode="decimal" required /></label><label>{copy.service} (ETB)<input name="service" inputMode="decimal" defaultValue="0" required /></label></div><label>{copy.expiry}<input type="datetime-local" name="expires" required /><small>{words.expiryHint}</small></label><button className="primary">{words.publish}</button></fieldset></form>}
@@ -461,7 +424,7 @@ function RequestDetails({ id, viewerId, admin, onBack, backLabel = words.back }:
             await api!.recordPayment(id, await response.blob());
             return words.recorded;
           })}>{words.record}</button></section>}
-          {row.receipt_path && <section className="panel form-panel"><h2>Demo receipt</h2><p>{words.receiptHint}</p><button className="primary" disabled={busy} onClick={async () => {
+          {row.receipt_path && <section className="panel form-panel"><h2 id="request-receipt" tabIndex={-1}>Demo receipt</h2><p>{words.receiptHint}</p><button className="primary" disabled={busy} onClick={async () => {
             setBusy(true); setError('');
             try { setReceiptUrl(await api!.receipt(row.receipt_path!)); }
             catch (failure) { setError(errorMessage(failure)); }

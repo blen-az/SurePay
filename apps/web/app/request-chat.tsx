@@ -129,7 +129,7 @@ export default function RequestChat({ api, requestId, applicantId, viewerId }: C
   return <section className="panel request-chat" aria-labelledby="conversation-heading">
     <div className="conversation-heading">
       <span className="section-icon"><MessageCircle size={20} /></span>
-      <h2 id="conversation-heading">Conversation</h2>
+      <h2 id="conversation-heading" tabIndex={-1}>Conversation</h2>
       <button className="icon-button" type="button" aria-label="Refresh conversation" onClick={refresh}><RefreshCw size={15} /></button>
     </div>
     {readError && <p className="chat-error" role="status">Couldn’t load messages. <button className="text-button" onClick={refresh}>Try again</button></p>}
