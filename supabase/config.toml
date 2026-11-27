@@ -1,0 +1,16 @@
+project_id = "nps"
+[api]
+port = 54321
+[db]
+port = 54322
+major_version = 17
+[db.seed]
+enabled = false
+[auth]
+site_url = "http://localhost:3000"
+[auth.email]
+enable_confirmations = false
+[storage]
+enabled = true
+[experimental]
+stack = true

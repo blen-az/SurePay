@@ -1,0 +1,30 @@
+{
+  "name": "surepay",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "web": "npm run dev -w @nps/web --",
+    "mobile": "npm run start -w @nps/mobile --",
+    "lint": "eslint apps packages scripts",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "node --test scripts/*.test.mjs",
+    "build": "npm run build -w @nps/web",
+    "seed:local": "node scripts/seed-local.mjs",
+    "test:local": "node scripts/test-local.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.0.0",
+    "supabase": "^2.0.0",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.0.0"
+  }
+}

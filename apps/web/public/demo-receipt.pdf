@@ -1,0 +1,141 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/PageMode /UseNone
+/Pages 2 0 R
+/Type /Catalog
+>>
+endobj
+2 0 obj
+<<
+/Count 1
+/Kids [ 3 0 R ]
+/Type /Pages
+>>
+endobj
+3 0 obj
+<<
+/Contents 4 0 R
+/MediaBox [ 0 0 540 440 ]
+/Parent 2 0 R
+/Resources <<
+/Font 5 0 R
+/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>>
+/Rotate 0
+/Trans <<
+>>
+/Type /Page
+>>
+endobj
+4 0 obj
+<<
+/Length 1257
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.141176 .098039 .254902 rg
+n 0 263 540 177 re f*
+.854902 .807843 1 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 40 392 Tm (SUREPAY) Tj T* ET
+1 1 1 rg
+BT /F2 34 Tf 40.8 TL ET
+BT 1 0 0 1 40 335 Tm (Demo receipt) Tj T* ET
+BT /F1 14 Tf 16.8 TL ET
+BT 1 0 0 1 40 300 Tm (International education fee payment) Tj T* ET
+.933333 .909804 1 rg
+n
+48 176 m
+492 176 l
+496.4224 176 500 179.5776 500 184 c
+500 228 l
+500 232.4224 496.4224 236 492 236 c
+48 236 l
+43.5776 236 40 232.4224 40 228 c
+40 184 l
+40 179.5776 43.5776 176 48 176 c
+h
+f*
+.305882 .180392 .678431 rg
+BT /F2 13 Tf 15.6 TL ET
+BT 1 0 0 1 55 211 Tm (SIMULATED PAYMENT) Tj T* ET
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 55 191 Tm (No funds were transferred.) Tj T* ET
+.141176 .098039 .254902 rg
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 40 138 Tm (Sample reference) Tj T* ET
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 192 138 Tm (SUREPAY-DEMO-001) Tj T* ET
+BT /F2 12 Tf 14.4 TL ET
+BT 1 0 0 1 40 111 Tm (Sample provider) Tj T* ET
+BT /F1 12 Tf 14.4 TL ET
+BT 1 0 0 1 192 111 Tm (Northstar Graduate Institute) Tj T* ET
+.894118 .870588 .929412 RG
+n 40 81 m 500 81 l S
+.392157 .368627 .458824 rg
+BT /F1 11 Tf 13.2 TL ET
+BT 1 0 0 1 40 54 Tm (Fictional example for testing the receipt workflow.) Tj T* ET
+ 
+
+endstream
+endobj
+5 0 obj
+<<
+/F1 6 0 R
+/F2 7 0 R
+>>
+endobj
+6 0 obj
+<<
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+/Name /F1
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+7 0 obj
+<<
+/BaseFont /Helvetica-Bold
+/Encoding /WinAnsiEncoding
+/Name /F2
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+8 0 obj
+<<
+/Author (SurePay)
+/CreationDate (D\07220000101000000\05300\04700\047)
+/Creator (anonymous)
+/Keywords ()
+/ModDate (D\07220000101000000\05300\04700\047)
+/Producer (ReportLab PDF Library \055 \050opensource\051)
+/Subject (unspecified)
+/Title (SurePay demo receipt)
+/Trapped /False
+>>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000083 00000 n 
+0000000142 00000 n 
+0000000331 00000 n 
+0000001640 00000 n 
+0000001681 00000 n 
+0000001788 00000 n 
+0000001900 00000 n 
+trailer
+<<
+/Size 9
+/Root 1 0 R
+/Info 8 0 R
+/ID [ <8f68c2c7e004b5a2118ce441af8a7bb4> <8f68c2c7e004b5a2118ce441af8a7bb4> ]
+>>
+startxref
+2199
+%%EOF

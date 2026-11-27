@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "SurePay",
+    "slug": "surepay",
+    "scheme": "nps",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router"
+    ],
+    "android": {
+      "package": "org.nps.app"
+    },
+    "ios": {
+      "bundleIdentifier": "org.nps.app"
+    },
+    "platforms": [
+      "android",
+      "ios"
+    ]
+  }
+}
