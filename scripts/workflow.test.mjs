@@ -22,7 +22,7 @@ test('accepted snapshot takes precedence over quote fields', () => {
   }), { fee: 100, service: 0, total: 100, expires: 'accepted' });
 });
 
-test('migration enforces transitions, request isolation, and receipt RLS', async t => {
+test('migrations enforce transitions, request isolation, receipt RLS, and private chat', async t => {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(`
@@ -41,6 +41,7 @@ test('migration enforces transitions, request isolation, and receipt RLS', async
     grant select, insert on storage.objects to authenticated;
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/20261126000000_requests.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261127000000_request_messages.sql', import.meta.url), 'utf8'));
   const [owner, other, admin] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
   await db.query('insert into auth.users values ($1), ($2), ($3)', [owner, other, admin]);
   await db.query('insert into public.admin_accounts values ($1)', [admin]);
@@ -61,16 +62,32 @@ test('migration enforces transitions, request isolation, and receipt RLS', async
   await assert.rejects(db.query("update public.requests set status='paid' where id=$1", [id]), /permission denied/);
   await assert.rejects(db.query('insert into public.admin_accounts values ($1)', [owner]), /permission denied/);
   await assert.rejects(quote(id), /Admin access required/);
+  const send = (requestId, clientKey, body) => db.query('select public.send_request_message($1,$2,$3)', [requestId, clientKey, body]);
+  const messages = requestId => rows('select sender_id, body from public.request_messages where request_id=$1 order by id', [requestId]);
+  const messageKey = crypto.randomUUID();
+  await send(id, messageKey, '  Can you confirm the fee?  ');
+  await send(id, messageKey, 'Can you confirm the fee?');
+  assert.deepEqual(await messages(id), [{ sender_id: owner, body: 'Can you confirm the fee?' }]);
+  await assert.rejects(send(id, crypto.randomUUID(), ' \n '), /check constraint/);
+  await assert.rejects(send(id, crypto.randomUUID(), 'a'.repeat(2001)), /check constraint/);
+  await assert.rejects(db.query('insert into public.request_messages (request_id, sender_id, client_key, body) values ($1,$2,$3,$4)', [id, admin, crypto.randomUUID(), 'Pretend admin']), /permission denied/);
   await as(other);
   const second = await submit(crypto.randomUUID());
   assert.deepEqual(await rows('select id from public.requests'), [{ id: second }]);
   assert.deepEqual(await rows('select status from public.request_history where request_id=$1', [id]), []);
   await assert.rejects(decision(id, true), /Quote unavailable/);
+  assert.deepEqual(await messages(id), []);
+  await assert.rejects(send(id, crypto.randomUUID(), 'Unauthorized'), /row-level security/);
 
   await as(admin);
   assert.equal((await rows('select id from public.requests')).length, 2);
   await quote(id);
+  await send(id, crypto.randomUUID(), 'The quote is ready.');
   await as(owner);
+  assert.deepEqual(await messages(id), [
+    { sender_id: owner, body: 'Can you confirm the fee?' },
+    { sender_id: admin, body: 'The quote is ready.' },
+  ]);
   assert.equal(await decision(id, true), 'accepted');
   const path = `${id}/demo-receipt.pdf`;
   const attachment = "insert into storage.objects values ('receipts',$1)";

@@ -77,6 +77,9 @@ export interface RequestRow {
   receipt_path: string | null;
 }
 export interface HistoryEntry { id: number; status: Status; created_at: string }
+export interface RequestMessage { id: number; sender_id: string; body: string; created_at: string }
+export const messageLimit = 2000;
+export const messagePageSize = 40;
 export interface RequestDraft {
   provider: string; fee_type: typeof feeTypes[number]; amount: string;
   currency: typeof currencies[number]; deadline: string; payment_url: string;
@@ -150,6 +153,21 @@ export function requestApi(client: SupabaseClient) {
         client.from('request_history').select('id,status,created_at').eq('request_id', id).order('id', { ascending: false }).returns<HistoryEntry[]>(),
       ]);
       return { row: unwrap(request)!, history: unwrap(history) ?? [] };
+    },
+    async messages(requestId: string, before?: number): Promise<RequestMessage[]> {
+      let query = client.from('request_messages').select('id,sender_id,body,created_at')
+        .eq('request_id', requestId).order('id', { ascending: false }).limit(messagePageSize);
+      if (before !== undefined) query = query.lt('id', before);
+      return unwrap(await query.returns<RequestMessage[]>()) ?? [];
+    },
+    async sendMessage(requestId: string, key: string, body: string) {
+      const message = body.trim();
+      if (!message || Array.from(message).length > messageLimit) {
+        throw new Error(`Enter a message up to ${messageLimit} characters.`);
+      }
+      unwrap(await client.rpc('send_request_message', {
+        p_request_id: requestId, p_client_key: key, p_body: message,
+      }));
     },
     async submit(draft: RequestDraft, key: string): Promise<string> {
       const parsed = requestSchema.safeParse({ ...draft, payment_url: draft.payment_url.trim() });

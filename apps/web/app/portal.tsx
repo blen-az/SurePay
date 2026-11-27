@@ -3,8 +3,9 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import {
   ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, CircleHelp, ClipboardList,
-  CreditCard, FileText, GraduationCap, LogOut, Plus, RefreshCw, ShieldCheck,
+  CalendarDays, CreditCard, FileText, GraduationCap, LogOut, Plus, RefreshCw, Search, ShieldCheck,
 } from 'lucide-react';
+import RequestChat from './request-chat';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   copy, currencies, emptyDraft, errorMessage, feeLabels, feeTypes, formatDate, formatMoney,
@@ -78,7 +79,7 @@ function Auth({ adminPortal }: { adminPortal: boolean }) {
     finally { setBusy(false); }
   }
   return <main className="auth-shell">
-    <section className="auth-intro"><Brand /><div className="auth-pitch"><GraduationCap size={36} /><h1>{words.hero}</h1><p>{words.heroBody}</p></div><span className="demo-pill"><i />{copy.demo}</span><div className="orbit" aria-hidden="true" /></section>
+    <section className="auth-intro"><Brand /><div className="auth-pitch">{adminPortal ? <ShieldCheck size={36} /> : <GraduationCap size={36} />}<h1>{adminPortal ? 'SurePay administration' : words.hero}</h1><p>{adminPortal ? words.adminSubtitle : words.heroBody}</p></div><span className="demo-pill"><i />{copy.demo}</span><div className="orbit" aria-hidden="true" /></section>
     <section className="auth-main"><form className="auth-form" onSubmit={submit}>
       <div className="section-icon"><ShieldCheck size={22} /></div>
       <h2>{adminPortal ? copy.product + " administration" : signUp ? words.signUp : words.access}</h2><p>{adminPortal ? "Sign in with an administrator account." : words.loginHelp}</p>
@@ -149,7 +150,7 @@ function Workspace({ session, adminPortal }: { session: Session; adminPortal: bo
         {notice && <Message>{notice}</Message>}
         {admin !== undefined && (nav === 'new' && !admin ? <NewRequest onBack={() => navigate('list')} onCreated={id => navigate(id, copy.submitted)} />
           : nav === 'list' ? <RequestList admin={admin} applicantId={session.user.id} onOpen={navigate} />
-            : <RequestDetails key={nav} id={nav} admin={admin} onBack={() => navigate('list')} />)}
+            : <RequestDetails key={nav} id={nav} viewerId={session.user.id} admin={admin} onBack={() => navigate('list')} />)}
       </main>
     </div>
   </div>;
@@ -161,6 +162,7 @@ function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicant
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
   const [deadline, setDeadline] = useState('');
+  const [search, setSearch] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -171,20 +173,29 @@ function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicant
   useEffect(() => { void load(); }, [load]);
   const date = today();
   const soon = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10);
+  const searchTerm = search.trim().toLocaleLowerCase();
+  const isDueSoon = (row: RequestRow) => row.status !== 'paid' && row.status !== 'declined' && row.deadline >= date && row.deadline <= soon;
   const filtered = rows?.filter(row => (!status || row.status === status)
+    && (!searchTerm || `${row.provider} ${feeLabels[row.fee_type]}`.toLocaleLowerCase().includes(searchTerm))
     && (!deadline || (deadline === 'past' ? row.deadline < date : row.deadline >= date && row.deadline <= soon)));
   return <>
     <div className="page-heading"><div><h1>{admin ? words.admin : 'Your requests'}</h1><p>{admin ? words.adminSubtitle : words.subtitle}</p></div>
       {!admin && <button className="primary" onClick={() => onOpen('new')}><Plus size={17} />{copy.newRequest}</button>}
     </div>
     {!admin && <section className="hero"><div className="hero-content"><span className="hero-icon"><GraduationCap size={24} /></span><h2>{words.hero}</h2><p>{words.heroBody}</p><button className="hero-link" onClick={() => onOpen('new')}>{words.start}<ArrowUpRight size={17} /></button></div><div className="hero-art" aria-hidden="true"><div className="orbit" /><div className="art-card"><CreditCard size={82} strokeWidth={1.1} /></div><ArrowDownRight className="art-arrow" size={26} /></div></section>}
+    {rows && <div className="request-summary" aria-label="Request overview">
+      <div><span className="section-icon"><ClipboardList size={19} /></span><span>Open requests<strong>{rows.filter(row => ['submitted', 'quoted', 'accepted'].includes(row.status)).length}</strong></span></div>
+      <div><span className="section-icon"><CalendarDays size={19} /></span><span>Due in 7 days<strong>{rows.filter(isDueSoon).length}</strong></span></div>
+      <div><span className="section-icon"><FileText size={19} /></span><span>Receipts available<strong>{rows.filter(row => row.receipt_path).length}</strong></span></div>
+    </div>}
     <section className="panel list-panel">
       <div className="panel-head"><div><h2>{words.list}</h2><p>{filtered ? `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'}` : copy.loading}</p></div>
         <button className="secondary compact" disabled={loading} onClick={load}><RefreshCw size={15} />{copy.refresh}</button></div>
-      {admin && <div className="filters">
+      <div className="filters">
+        <label className="request-search">Search requests<span><Search size={17} aria-hidden="true" /><input type="search" placeholder="Provider or fee type" value={search} onChange={event => setSearch(event.target.value)} /></span></label>
         <label><span id="queue-status-label">Status</span><select aria-labelledby="queue-status-label" value={status} onChange={event => setStatus(event.target.value)}><option value="">{words.allStatuses}</option>{statuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></label>
         <label><span id="queue-deadline-label">{copy.deadline}</span><select aria-labelledby="queue-deadline-label" value={deadline} onChange={event => setDeadline(event.target.value)}><option value="">{words.anyDeadline}</option><option value="soon">{words.dueSoon}</option><option value="past">{words.pastDue}</option></select></label>
-      </div>}
+      </div>
       {error && <Message error>{error}</Message>}
       {loading && <p className="empty" role="status">{copy.loading}</p>}
       {!loading && !error && filtered?.length === 0 && <div className="empty"><FileText size={26} /><p>{rows?.length ? words.noMatch : copy.empty}</p>{!admin && <button className="text-button" onClick={() => onOpen('new')}>{words.start}</button>}</div>}
@@ -240,7 +251,7 @@ function NewRequest({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
     </form></>;
 }
 
-function RequestDetails({ id, admin, onBack }: { id: string; admin: boolean; onBack: () => void }) {
+function RequestDetails({ id, viewerId, admin, onBack }: { id: string; viewerId: string; admin: boolean; onBack: () => void }) {
   const [detail, setDetail] = useState<Awaited<ReturnType<NonNullable<typeof api>['detail']>>>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -309,7 +320,10 @@ function RequestDetails({ id, admin, onBack }: { id: string; admin: boolean; onB
           }}><FileText size={17} />{copy.receipt}</button>{receiptUrl && <div className="receipt-preview"><a className="text-button" href={receiptUrl} target="_blank" rel="noreferrer">{words.receiptTab}<ArrowUpRight size={15} /></a><iframe className="receipt-frame" title="Demo receipt PDF" src={receiptUrl} /></div>}
           </section>}
         </div>
+        <div className="detail-stack">
+        <RequestChat api={api!} requestId={id} applicantId={row.applicant_id} viewerId={viewerId} />
         <section className="panel form-panel history"><h2>{copy.history}</h2><ol>{detail.history.map(entry => <li key={entry.id}><span className={`history-dot ${entry.status}`} /><b>{statusLabels[entry.status]}</b><small>{formatTime(entry.created_at)}</small></li>)}</ol></section>
+        </div>
       </div>
     </>}
     {busy && <p role="status">{copy.loading}</p>}
