@@ -6,6 +6,8 @@ import {
   CalendarDays, CreditCard, FileText, GraduationCap, LogOut, Plus, RefreshCw, Search, ShieldCheck,
 } from 'lucide-react';
 import RequestChat from './request-chat';
+import { ApplicantDashboard, ApplicantProgress, RequestChecklist } from './applicant-tools';
+import { readDraft, saveDraft } from './request-draft';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   copy, currencies, emptyDraft, errorMessage, feeLabels, feeTypes, formatDate, formatMoney,
@@ -148,7 +150,7 @@ function Workspace({ session, adminPortal }: { session: Session; adminPortal: bo
         {roleError && <><Message error>{roleError}</Message><button className="secondary" onClick={loadRole}>{copy.retry}</button></>}
         {admin === undefined && !roleError && <p role="status">{copy.loading}</p>}
         {notice && <Message>{notice}</Message>}
-        {admin !== undefined && (nav === 'new' && !admin ? <NewRequest onBack={() => navigate('list')} onCreated={id => navigate(id, copy.submitted)} />
+        {admin !== undefined && (nav === 'new' && !admin ? <NewRequest applicantId={session.user.id} onBack={() => navigate('list')} onCreated={id => navigate(id, copy.submitted)} />
           : nav === 'list' ? <RequestList admin={admin} applicantId={session.user.id} onOpen={navigate} />
             : <RequestDetails key={nav} id={nav} viewerId={session.user.id} admin={admin} onBack={() => navigate('list')} />)}
       </main>
@@ -163,6 +165,17 @@ function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicant
   const [status, setStatus] = useState('');
   const [deadline, setDeadline] = useState('');
   const [search, setSearch] = useState('');
+  const [receiptsOnly, setReceiptsOnly] = useState(false);
+  const [savedDraft] = useState(() => !admin && Boolean(readDraft(applicantId)));
+  const results = useRef<HTMLElement>(null);
+  function showReceipts() {
+    setReceiptsOnly(true);
+    setSearch('');
+    setStatus('');
+    setDeadline('');
+    results.current?.scrollIntoView({ block: 'start' });
+    results.current?.focus({ preventScroll: true });
+  }
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -175,30 +188,32 @@ function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicant
   const soon = new Date(Date.parse(date) + 7 * 86400000).toISOString().slice(0, 10);
   const searchTerm = search.trim().toLocaleLowerCase();
   const isDueSoon = (row: RequestRow) => row.status !== 'paid' && row.status !== 'declined' && row.deadline >= date && row.deadline <= soon;
-  const filtered = rows?.filter(row => (!status || row.status === status)
+  const filtered = rows?.filter(row => (!receiptsOnly || !!row.receipt_path) && (!status || row.status === status)
     && (!searchTerm || `${row.provider} ${feeLabels[row.fee_type]}`.toLocaleLowerCase().includes(searchTerm))
     && (!deadline || (deadline === 'past' ? row.deadline < date : row.deadline >= date && row.deadline <= soon)));
   return <>
     <div className="page-heading"><div><h1>{admin ? words.admin : 'Your requests'}</h1><p>{admin ? words.adminSubtitle : words.subtitle}</p></div>
-      {!admin && <button className="primary" onClick={() => onOpen('new')}><Plus size={17} />{copy.newRequest}</button>}
+      {!admin && <button className="primary" onClick={() => onOpen('new')}><Plus size={17} />{savedDraft ? 'Continue draft' : copy.newRequest}</button>}
     </div>
-    {!admin && <section className="hero"><div className="hero-content"><span className="hero-icon"><GraduationCap size={24} /></span><h2>{words.hero}</h2><p>{words.heroBody}</p><button className="hero-link" onClick={() => onOpen('new')}>{words.start}<ArrowUpRight size={17} /></button></div><div className="hero-art" aria-hidden="true"><div className="orbit" /><div className="art-card"><CreditCard size={82} strokeWidth={1.1} /></div><ArrowDownRight className="art-arrow" size={26} /></div></section>}
+    {!admin && !rows?.length && <section className="hero"><div className="hero-content"><span className="hero-icon"><GraduationCap size={24} /></span><h2>{words.hero}</h2><p>{words.heroBody}</p><button className="hero-link" onClick={() => onOpen('new')}>{savedDraft ? 'Continue your draft' : words.start}<ArrowUpRight size={17} /></button></div><div className="hero-art" aria-hidden="true"><div className="orbit" /><div className="art-card"><CreditCard size={82} strokeWidth={1.1} /></div><ArrowDownRight className="art-arrow" size={26} /></div></section>}
     {rows && <div className="request-summary" aria-label="Request overview">
       <div><span className="section-icon"><ClipboardList size={19} /></span><span>Open requests<strong>{rows.filter(row => ['submitted', 'quoted', 'accepted'].includes(row.status)).length}</strong></span></div>
       <div><span className="section-icon"><CalendarDays size={19} /></span><span>Due in 7 days<strong>{rows.filter(isDueSoon).length}</strong></span></div>
       <div><span className="section-icon"><FileText size={19} /></span><span>Receipts available<strong>{rows.filter(row => row.receipt_path).length}</strong></span></div>
     </div>}
-    <section className="panel list-panel">
-      <div className="panel-head"><div><h2>{words.list}</h2><p>{filtered ? `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'}` : copy.loading}</p></div>
+    {!admin && !!rows?.length && <ApplicantDashboard rows={rows} today={date} onOpen={onOpen} onReceipts={showReceipts} />}
+    <section className="panel list-panel" ref={results} tabIndex={-1}>
+      <div className="panel-head"><div><h2>{receiptsOnly ? 'Requests with receipts' : words.list}</h2><p>{filtered ? `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'}` : copy.loading}</p></div>
         <button className="secondary compact" disabled={loading} onClick={load}><RefreshCw size={15} />{copy.refresh}</button></div>
       <div className="filters">
         <label className="request-search">Search requests<span><Search size={17} aria-hidden="true" /><input type="search" placeholder="Provider or fee type" value={search} onChange={event => setSearch(event.target.value)} /></span></label>
         <label><span id="queue-status-label">Status</span><select aria-labelledby="queue-status-label" value={status} onChange={event => setStatus(event.target.value)}><option value="">{words.allStatuses}</option>{statuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></label>
         <label><span id="queue-deadline-label">{copy.deadline}</span><select aria-labelledby="queue-deadline-label" value={deadline} onChange={event => setDeadline(event.target.value)}><option value="">{words.anyDeadline}</option><option value="soon">{words.dueSoon}</option><option value="past">{words.pastDue}</option></select></label>
       </div>
+      {receiptsOnly && <button className="text-button receipt-filter" onClick={() => setReceiptsOnly(false)}>Show all requests</button>}
       {error && <Message error>{error}</Message>}
       {loading && <p className="empty" role="status">{copy.loading}</p>}
-      {!loading && !error && filtered?.length === 0 && <div className="empty"><FileText size={26} /><p>{rows?.length ? words.noMatch : copy.empty}</p>{!admin && <button className="text-button" onClick={() => onOpen('new')}>{words.start}</button>}</div>}
+      {!loading && !error && filtered?.length === 0 && <div className="empty"><FileText size={26} /><p>{rows?.length ? words.noMatch : copy.empty}</p>{!admin && !rows?.length && <button className="text-button" onClick={() => onOpen('new')}>{savedDraft ? 'Continue your draft' : words.start}</button>}</div>}
       {!loading && !error && !!filtered?.length && <div className="table-scroll"><table>
         <thead><tr><th>Provider</th><th>Original fee</th><th>Deadline</th><th>Status</th><th aria-label="Open request" /></tr></thead>
         <tbody>{filtered.map(row => <tr key={row.id}><td><button className="row-link" onClick={() => onOpen(row.id)}>{row.provider}</button><small>{feeLabels[row.fee_type]}</small></td><td>{formatMoney(row.amount, row.currency)}</td><td>{formatDate(row.deadline)}</td><td><StatusBadge status={row.status} /></td><td><button className="icon-button" aria-label={`Open ${row.provider}`} onClick={() => onOpen(row.id)}><ArrowRight size={17} /></button></td></tr>)}</tbody>
@@ -207,15 +222,19 @@ function RequestList({ admin, applicantId, onOpen }: { admin: boolean; applicant
   </>;
 }
 
-function NewRequest({ onBack, onCreated }: { onBack: () => void; onCreated: (id: string) => void }) {
-  const [draft, setDraft] = useState(emptyDraft);
+function NewRequest({ applicantId, onBack, onCreated }: { applicantId: string; onBack: () => void; onCreated: (id: string) => void }) {
+  const [saved] = useState(() => readDraft(applicantId));
+  const [draft, setDraft] = useState(saved?.draft ?? emptyDraft);
+  const [isSaved, setIsSaved] = useState(Boolean(saved));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const submissionKey = useRef('');
+  const submissionKey = useRef(saved?.submissionKey ?? '');
   const inFlight = useRef(false);
   function field<K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) {
     submissionKey.current = '';
-    setDraft(previous => ({ ...previous, [key]: value }));
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    setIsSaved(saveDraft(applicantId, { draft: next, submissionKey: '' }));
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -232,12 +251,16 @@ function NewRequest({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
         const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
         submissionKey.current = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
       }
-      onCreated(await api!.submit(draft, submissionKey.current));
+      saveDraft(applicantId, { draft, submissionKey: submissionKey.current });
+      const id = await api!.submit(draft, submissionKey.current);
+      saveDraft(applicantId, null);
+      onCreated(id);
     } catch (failure) { setError(errorMessage(failure)); }
     finally { inFlight.current = false; setBusy(false); }
   }
   return <><button className="back text-button" onClick={onBack}><ArrowLeft size={16} />{words.back}</button><div className="page-heading"><div><h1>{copy.newRequest}</h1><p>Tell us which education fee you need help paying.</p></div></div>
-    <form className="panel form-panel" onSubmit={submit}>
+    <div className="detail-grid applicant-form-layout"><form className="panel form-panel" onSubmit={submit}>
+      <div className="section-heading"><h2>Fee details</h2>{isSaved && <small>Draft saved on this device</small>}</div>
       {error && <Message error>{error}</Message>}
       <fieldset disabled={busy}>
         <label>{copy.provider}<input required maxLength={160} value={draft.provider} onChange={event => field('provider', event.target.value)} placeholder="e.g. Northstar Graduate Institute" /></label>
@@ -246,9 +269,18 @@ function NewRequest({ onBack, onCreated }: { onBack: () => void; onCreated: (id:
           <label>{copy.currency}<select value={draft.currency} onChange={event => field('currency', event.target.value as RequestDraft['currency'])}>{currencies.map(value => <option key={value}>{value}</option>)}</select></label></div>
         <label>{copy.deadline}<input required type="date" min={today()} value={draft.deadline} onChange={event => field('deadline', event.target.value)} /></label>
         <label>{copy.paymentUrl}<input type="url" value={draft.payment_url} onChange={event => field('payment_url', event.target.value)} placeholder="https://" /></label>
-        <button className="primary">{busy ? copy.loading : copy.submit}<ArrowRight size={17} /></button>
+        <div className="button-row">
+          <button className="primary">{busy ? copy.loading : copy.submit}<ArrowRight size={17} /></button>
+          {isSaved && <button type="button" className="text-button" onClick={() => {
+            if (!saveDraft(applicantId, null)) { setError('The draft could not be cleared from this device.'); return; }
+            submissionKey.current = '';
+            setDraft(emptyDraft);
+            setIsSaved(false);
+            setError('');
+          }}>Clear draft</button>}
+        </div>
       </fieldset>
-    </form></>;
+    </form><RequestChecklist /></div></>;
 }
 
 function RequestDetails({ id, viewerId, admin, onBack }: { id: string; viewerId: string; admin: boolean; onBack: () => void }) {
@@ -293,11 +325,13 @@ function RequestDetails({ id, viewerId, admin, onBack }: { id: string; viewerId:
     {!row && error && <button className="secondary" onClick={() => { setError(''); void load(); }}>{copy.retry}</button>}
     {row && <>
       <div className="page-heading"><div><h1>{row.provider}</h1><p>{feeLabels[row.fee_type]}</p></div><button className="secondary" disabled={loading || busy} onClick={() => { setError(''); void load(); }}><RefreshCw size={15} />{copy.refresh}</button></div>
+      {!admin && <ApplicantProgress row={row} />}
       <div className="detail-grid">
         <div className="detail-stack">
           <section className="panel form-panel"><div className="section-heading"><h2>{words.details}</h2><StatusBadge status={row.status} /></div><dl>
             <div><dt>{copy.amount}</dt><dd>{formatMoney(row.amount, row.currency)}</dd></div>
             <div><dt>{copy.deadline}</dt><dd>{formatDate(row.deadline)}</dd></div>
+            {!admin && <div><dt>Submitted</dt><dd>{formatTime(row.created_at)}</dd></div>}
             {admin && <div><dt>Applicant ID</dt><dd className="wrap">{row.applicant_id}</dd></div>}
           </dl>
             {row.payment_url && /^https:\/\//i.test(row.payment_url) && <a className="text-button" href={row.payment_url} target="_blank" rel="noreferrer">{words.officialUrl}<ArrowUpRight size={15} /></a>}
